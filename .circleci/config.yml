@@ -1,58 +1,6 @@
 version: 2.1
 orbs:
-  build-and-test:
-    jobs:
-      build-and-test:
-        parameters:
-          script:
-            description: the script to execute
-            type: string
-          resource_class:
-            description: the resource class
-            type: string
-            default: 'medium'
-          skip_multi_arch_env_vars:
-            description: if set don't set multi-arch env vars
-            type: string
-            default: ''
-          machine_image:
-              description: machine image
-              type: string
-              default: 'ubuntu-2204:2024.01.1'
-        machine:
-          image: <<parameters.machine_image>>
-        resource_class: <<parameters.resource_class>>
-        working_directory: ~/eventuate-cdc
-        steps:
-          - checkout
-          - restore_cache:
-              keys:
-                - eventuate-cdc-{{ checksum "gradle.properties" }}-{{ checksum "gradle/wrapper/gradle-wrapper.properties" }}
-                - eventuate-cdc-
-          - run:
-              command: |
-                ./gradlew testClasses aggregateJavaDocs
-          - save_cache:
-              paths:
-                - ~/.gradle
-              key: eventuate-cdc-{{ checksum "gradle.properties" }}-{{ checksum "gradle/wrapper/gradle-wrapper.properties" }}
-          - run:
-              name: run-script
-              command: |
-                if [ -z "<<parameters.skip_multi_arch_env_vars>>" ] ; then
-                  . ./scripts/set-multi-arch-image-env-vars.sh
-                fi
-                <<parameters.script>>
-          - run:
-              name: Save test results
-              command: ./scripts/save-containers-and-tests.sh
-              when: always
-          - store_test_results:
-              path: ~/junit
-          - store_artifacts:
-              path: ~/junit
-          - store_artifacts:
-              path: ~/container-logs
+  eventuate-gradle-build-and-test: "eventuate_io/eventuate-gradle-build-and-test@0.2.14"
 jobs:
   build-multi-arch-images:
     docker:
@@ -80,39 +28,81 @@ workflows:
   version: 2
   build-test-and-deploy:
     jobs:
-      - build-and-test/build-and-test:
+      - eventuate-gradle-build-and-test/build-and-test:
           name: build-and-test-mysql8
-          script: ./scripts/build-and-test-mysql8.sh
-      - build-and-test/build-and-test:
+          machine_image: ubuntu-2204:2024.01.1
+          project_name: eventuate-cdc
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: |
+            . ./scripts/set-multi-arch-image-env-vars.sh
+            ./scripts/build-and-test-mysql8.sh
+      - eventuate-gradle-build-and-test/build-and-test:
           name: build-and-test-postgres-wal
-          script: ./scripts/build-and-test-postgres-wal.sh
-      - build-and-test/build-and-test:
+          machine_image: ubuntu-2204:2024.01.1
+          project_name: eventuate-cdc
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: |
+            . ./scripts/set-multi-arch-image-env-vars.sh
+            ./scripts/build-and-test-postgres-wal.sh
+      - eventuate-gradle-build-and-test/build-and-test:
           name: build-and-test-mssql-polling
-          script: ./scripts/build-and-test-mssql-polling.sh
-      - build-and-test/build-and-test:
+          machine_image: ubuntu-2204:2024.01.1
+          project_name: eventuate-cdc
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: |
+            . ./scripts/set-multi-arch-image-env-vars.sh
+            ./scripts/build-and-test-mssql-polling.sh
+      - eventuate-gradle-build-and-test/build-and-test:
           name: build-and-test-postgres-polling
-          script: ./scripts/build-and-test-postgres-polling.sh
-      - build-and-test/build-and-test:
+          machine_image: ubuntu-2204:2024.01.1
+          project_name: eventuate-cdc
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: |
+            . ./scripts/set-multi-arch-image-env-vars.sh
+            ./scripts/build-and-test-postgres-polling.sh
+      - eventuate-gradle-build-and-test/build-and-test:
           name: database-id-jsonschema
-          script: ./scripts/build-and-test-all-database-id-jsonschema.sh
-      - build-and-test/build-and-test:
+          machine_image: ubuntu-2204:2024.01.1
+          project_name: eventuate-cdc
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: |
+            . ./scripts/set-multi-arch-image-env-vars.sh
+            ./scripts/build-and-test-all-database-id-jsonschema.sh
+      - eventuate-gradle-build-and-test/build-and-test:
           name: eventuate-local-cdc-mysql8-binlog
-          script: ./scripts/build-and-test-all-eventuate-local-cdc-mysql8-binlog.sh
+          machine_image: ubuntu-2204:2024.01.1
+          project_name: eventuate-cdc
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: |
+            . ./scripts/set-multi-arch-image-env-vars.sh
+            ./scripts/build-and-test-all-eventuate-local-cdc-mysql8-binlog.sh
           requires:
             - build-and-test-mysql8
-      - build-and-test/build-and-test:
+      - eventuate-gradle-build-and-test/build-and-test:
           name: eventuate-local-cdc-postgres-polling
-          script: ./scripts/build-and-test-all-eventuate-local-cdc-postgres-polling.sh
+          machine_image: ubuntu-2204:2024.01.1
+          project_name: eventuate-cdc
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: |
+            . ./scripts/set-multi-arch-image-env-vars.sh
+            ./scripts/build-and-test-all-eventuate-local-cdc-postgres-polling.sh
           requires:
             - build-and-test-postgres-polling
-      - build-and-test/build-and-test:
+      - eventuate-gradle-build-and-test/build-and-test:
           name: eventuate-local-cdc-postgres-wal
-          script: ./scripts/build-and-test-all-eventuate-local-cdc-postgres-wal.sh
+          machine_image: ubuntu-2204:2024.01.1
+          project_name: eventuate-cdc
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: |
+            . ./scripts/set-multi-arch-image-env-vars.sh
+            ./scripts/build-and-test-all-eventuate-local-cdc-postgres-wal.sh
           requires:
             - build-and-test-postgres-wal
-      - build-and-test/build-and-test:
+      - eventuate-gradle-build-and-test/build-and-test:
           name: tram-cdc-mysql8-binlog-intel
-          skip_multi_arch_env_vars: "true"
+          machine_image: ubuntu-2204:2024.01.1
+          project_name: eventuate-cdc
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
           script: |
             docker context create tls-env
             docker buildx create tls-env --use
@@ -121,9 +111,10 @@ workflows:
             ./scripts/build-and-test-all-tram-cdc-mysql8-multi-arch-locally.sh
           requires:
             - build-and-test-mysql8
-      - build-and-test/build-and-test:
+      - eventuate-gradle-build-and-test/build-and-test:
           name: tram-cdc-mysql8-binlog-arm
-          skip_multi_arch_env_vars: "true"
+          project_name: eventuate-cdc
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
           resource_class: arm.medium
           machine_image: ubuntu-2204:2024.01.1
           script: |
@@ -134,24 +125,44 @@ workflows:
             ./scripts/build-and-test-all-tram-cdc-mysql8-multi-arch-locally.sh
           requires:
             - build-and-test-mysql8
-      - build-and-test/build-and-test:
+      - eventuate-gradle-build-and-test/build-and-test:
           name: tram-cdc-postgres-polling
-          script: ./scripts/build-and-test-all-tram-cdc-postgres-polling.sh
+          machine_image: ubuntu-2204:2024.01.1
+          project_name: eventuate-cdc
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: |
+            . ./scripts/set-multi-arch-image-env-vars.sh
+            ./scripts/build-and-test-all-tram-cdc-postgres-polling.sh
           requires:
             - build-and-test-postgres-polling
-      - build-and-test/build-and-test:
+      - eventuate-gradle-build-and-test/build-and-test:
           name: tram-cdc-postgres-wal
-          script: ./scripts/build-and-test-all-tram-cdc-postgres-wal.sh
+          machine_image: ubuntu-2204:2024.01.1
+          project_name: eventuate-cdc
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: |
+            . ./scripts/set-multi-arch-image-env-vars.sh
+            ./scripts/build-and-test-all-tram-cdc-postgres-wal.sh
           requires:
             - build-and-test-postgres-wal
-      - build-and-test/build-and-test:
+      - eventuate-gradle-build-and-test/build-and-test:
           name: tram-cdc-mssql-polling
-          script: ./scripts/build-and-test-all-tram-cdc-mssql-polling.sh
+          machine_image: ubuntu-2204:2024.01.1
+          project_name: eventuate-cdc
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: |
+            . ./scripts/set-multi-arch-image-env-vars.sh
+            ./scripts/build-and-test-all-tram-cdc-mssql-polling.sh
           requires:
             - build-and-test-mssql-polling
-      - build-and-test/build-and-test:
+      - eventuate-gradle-build-and-test/build-and-test:
           name: cdc-unified
-          script: ./scripts/build-and-test-all-cdc-unified.sh
+          machine_image: ubuntu-2204:2024.01.1
+          project_name: eventuate-cdc
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: |
+            . ./scripts/set-multi-arch-image-env-vars.sh
+            ./scripts/build-and-test-all-cdc-unified.sh
           requires:
             - build-and-test-mysql8
             - build-and-test-postgres-wal
@@ -175,29 +186,48 @@ workflows:
             - tram-cdc-postgres-wal
             - tram-cdc-mssql-polling
             - database-id-jsonschema
-      - build-and-test/build-and-test:
+      - eventuate-gradle-build-and-test/build-and-test:
           name: test-cdc-multi-arch-intel
-          script:  ./scripts/build-and-test-all-tram-cdc-mysql8-multi-arch.sh
+          machine_image: ubuntu-2204:2024.01.1
+          project_name: eventuate-cdc
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: |
+            . ./scripts/set-multi-arch-image-env-vars.sh
+             ./scripts/build-and-test-all-tram-cdc-mysql8-multi-arch.sh
           requires:
             - build-multi-arch-images
-      - build-and-test/build-and-test:
+      - eventuate-gradle-build-and-test/build-and-test:
           name: test-cdc-multi-arch-arm
-          script:  ./scripts/build-and-test-all-tram-cdc-mysql8-multi-arch.sh
+          project_name: eventuate-cdc
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: |
+            . ./scripts/set-multi-arch-image-env-vars.sh
+             ./scripts/build-and-test-all-tram-cdc-mysql8-multi-arch.sh
           resource_class: arm.medium
           machine_image: ubuntu-2204:2024.01.1
           requires:
             - build-multi-arch-images
-      - build-and-test/build-and-test:
+      - eventuate-gradle-build-and-test/build-and-test:
           name: deploy-artifacts
+          machine_image: ubuntu-2204:2024.01.1
+          project_name: eventuate-cdc
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
           context:
             - publish
           requires:
             - test-cdc-multi-arch-arm
             - test-cdc-multi-arch-intel
-          script: ./scripts/deploy-artifacts.sh
-      - build-and-test/build-and-test:
+          script: |
+            . ./scripts/set-multi-arch-image-env-vars.sh
+            ./scripts/deploy-artifacts.sh
+      - eventuate-gradle-build-and-test/build-and-test:
           name: deploy-multi-arch
-          script: ./scripts/deploy-multi-arch.sh
+          machine_image: ubuntu-2204:2024.01.1
+          project_name: eventuate-cdc
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: |
+            . ./scripts/set-multi-arch-image-env-vars.sh
+            ./scripts/deploy-multi-arch.sh
           context:
             - publish
           requires:
