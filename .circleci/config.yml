@@ -1,6 +1,6 @@
 version: 2.1
 orbs:
-  eventuate-gradle-build-and-test: "eventuate_io/eventuate-gradle-build-and-test@0.2.14"
+  eventuate-gradle-build-and-test: "eventuate_io/eventuate-gradle-build-and-test@0.2.15"
   native-image:
     jobs:
       merge:
@@ -131,13 +131,12 @@ workflows:
             - build-and-test-postgres-polling
       - eventuate-gradle-build-and-test/build-and-test:
           name: build-native-image-cdc-service-intel
-          machine_image: ubuntu-2204:2024.01.1
+          executor: container
           project_name: eventuate-cdc
-          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          gradle_cache_command: ./gradlew :eventuate-cdc-service:assemble
           script: |
             . ./scripts/set-multi-arch-image-env-vars.sh
             echo ${DOCKER_PASSWORD?} | docker login -u ${DOCKER_USER_ID?} --password-stdin
-            ./gradlew :eventuate-cdc-service:assemble
             ./scripts/build-docker-image-native.sh $EVENTUATE_CDC_SERVICE_MULTI_ARCH_IMAGE eventuate-cdc-service/Dockerfile eventuate-cdc-service
           resource_class: medium
           context:
@@ -159,13 +158,12 @@ workflows:
             - cdc-unified
       - eventuate-gradle-build-and-test/build-and-test:
           name: build-native-image-cdc-service-arm
-          machine_image: ubuntu-2204:2024.01.1
+          executor: container
           project_name: eventuate-cdc
-          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          gradle_cache_command: ./gradlew :eventuate-cdc-service:assemble
           script: |
             . ./scripts/set-multi-arch-image-env-vars.sh
             echo ${DOCKER_PASSWORD?} | docker login -u ${DOCKER_USER_ID?} --password-stdin
-            ./gradlew :eventuate-cdc-service:assemble
             ./scripts/build-docker-image-native.sh $EVENTUATE_CDC_SERVICE_MULTI_ARCH_IMAGE eventuate-cdc-service/Dockerfile eventuate-cdc-service
           resource_class: arm.medium
           context:
