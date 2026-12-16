@@ -1,7 +1,7 @@
 version: '3'
 services:
   eventuate-cdc-service:
-    image: ${EVENTUATE_CDC_SERVICE_MULTI_ARCH_IMAGE:-localhost:5002/eventuate-cdc-service:multi-arch-local-build}
+    image: ${EVENTUATE_CDC_SERVICE_MULTI_ARCH_IMAGE?}
     ports:
       - "8099:8080"
     depends_on:
