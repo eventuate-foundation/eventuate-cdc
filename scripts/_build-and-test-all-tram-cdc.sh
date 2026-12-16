@@ -1,59 +1,16 @@
-#!/bin/bash
+#! /bin/bash -e
 
-set -e
+# Runs each broker's tram CDC end-to-end tests against a new stack
+# Usage: _build-and-test-all-tram-cdc.sh <stack, such as Mysql8Binlog> <broker, such as Kafka>...
 
-./gradlew $GRADLE_OPTIONS $* :eventuate-cdc-service:clean :eventuate-cdc-service:assemble
+STACK=${1?"usage: $0 <stack> <broker>..."}
+shift
 
-. ./scripts/set-env.sh
-
-export DOCKER_ENV_FILE=docker-compose-env-files/kafka.env
-
-./gradlew $GRADLE_OPTIONS :eventuate-tram-cdc-connector-kafka-e2e-tests:tramcdcComposeDown
-
-./gradlew $GRADLE_OPTIONS :eventuate-tram-cdc-connector-kafka-e2e-tests:cleanTest :eventuate-tram-cdc-connector-kafka-e2e-tests:test
-
-if [[ "${DATABASE}" == "mssql" ]]; then
-  export TEST_MESSAGE_CLEANER=true
-  ./gradlew cleanTest :eventuate-cdc-common-e2e-tests:test
-fi
-
-./gradlew $GRADLE_OPTIONS :eventuate-tram-cdc-connector-kafka-e2e-tests:tramcdcComposeDown
-
-unset DOCKER_ENV_FILE
-
-if [[ "${DATABASE}" == "postgres"  || "${DATABASE}" == "mysql" ]] ; then
-  if [[ "${MODE}" == "polling" ||  "${MODE}" == "binlog" || "${MODE}" == "binlog-multi-arch" ]] ; then
-
-    echo platform = $(uname -m)
-
-
-    if [ -z "$SPRING_PROFILES_ACTIVE" ] ; then
-      export SPRING_PROFILES_ACTIVE=ActiveMQ
-    else
-      export SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE},ActiveMQ
-    fi
-
-    if [[ "aarch64" == "$(uname -m)" || "arm64" == "$(uname -m)" ]] ; then
-        echo Arm platform: Skipping ActiveMQ
-    else
-       ./gradlew $GRADLE_OPTIONS :eventuate-tram-cdc-connector-activemq-e2e-tests:cleanTest :eventuate-tram-cdc-connector-activemq-e2e-tests:test
-    fi
-
-    ./gradlew $GRADLE_OPTIONS :eventuate-tram-cdc-connector-activemq-e2e-tests:tramcdcComposeDown
-
-    export SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE/ActiveMQ/RabbitMQ}
-
-    if [[ "aarch64" == "$(uname -m)" || "arm64" == "$(uname -m)" ]] ; then
-        echo Arm platform: Skipping RabbitMQ
-    else
-        ./gradlew $GRADLE_OPTIONS :eventuate-tram-cdc-connector-rabbitmq-e2e-tests:cleanTest :eventuate-tram-cdc-connector-rabbitmq-e2e-tests:test
-    fi
-
-    ./gradlew $GRADLE_OPTIONS :eventuate-tram-cdc-connector-rabbitmq-e2e-tests:tramcdcComposeDown
-
-    export SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE/RabbitMQ/Redis}
-
-    ./gradlew $GRADLE_OPTIONS :eventuate-tram-cdc-connector-redis-e2e-tests:cleanTest :eventuate-tram-cdc-connector-redis-e2e-tests:test
-    ./gradlew $GRADLE_OPTIONS :eventuate-tram-cdc-connector-redis-e2e-tests:tramcdcComposeDown
+for broker in "$@" ; do
+  # eventuateio/eventuate-rabbitmq is amd64 only (eventuate-messaging-rabbitmq#19)
+  if [[ "$broker" == RabbitMQ ]] && [[ "$(uname -m)" == aarch64 || "$(uname -m)" == arm64 ]] ; then
+    echo "Arm platform: skipping $broker"
+    continue
   fi
-fi
+  ./scripts/_run-against-stack.sh "tram${STACK}${broker}" "testTram${STACK}${broker}"
+done

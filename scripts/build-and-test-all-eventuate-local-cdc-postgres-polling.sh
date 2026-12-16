@@ -1,6 +1,3 @@
-export DATABASE=postgres
-export MODE=polling
+#! /bin/bash -e
 
-export SPRING_PROFILES_ACTIVE=postgres,EventuatePolling
-
-./scripts/_build-and-test-all-eventuate-local-cdc.sh
+./scripts/_run-against-stack.sh eventuateLocalPostgresPolling testEventuateLocalPostgresPolling

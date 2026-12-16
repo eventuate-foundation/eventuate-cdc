@@ -1,6 +1,4 @@
 apply plugin: 'java-library'
-apply plugin: DockerServicesPlugin
-apply plugin: 'docker-compose'
 
 dependencies {
     api project (":eventuate-cdc-common-e2e-tests")
@@ -20,22 +18,13 @@ test {
     useJUnitPlatform()
 }
 
-dockerCompose {
-    environment.put "EVENTUATE_COMMON_DATABASE_VERSION", eventuateCommonDatabaseImageVersion
-    environment.put "EVENTUATE_COMMON_ZOOKEEPER_VERSION", eventuateCommonZookeeperImageVersion
-    environment.put "EVENTUATE_RABBIT_MQ_VERSION", eventuateRabbitMQImageVersion
-    environment.put "EVENTUATE_MESSAGING_KAFKA_IMAGE_VERSION", eventuateMessagingKafkaImageVersion
-
-    removeOrphans = true
-
-    eventuatelocalcdc {
-        projectName = null
-        upAdditionalArgs = ['--no-deps']
-        useComposeFiles = ["../${databaseDockerFile}", "../${databaseDockerCdcFile}"]
-        if (mode != "unified") {
-            startedServices = project.ext.composeStartedServices()
-        }
-    }
+testVariants {
+    optOut 'mysql8'
+    optIn 'eventuateLocalMysql8Binlog', 'eventuateLocalPostgresPolling', 'eventuateLocalPostgresWal',
+          'unifiedMysqlBinlog',
+          'unifiedPostgresPolling',
+          'unifiedPostgresWal',
+          'unifiedDbIdMysqlBinlog',
+          'unifiedDbIdPostgresPolling',
+          'unifiedDbIdPostgresWal'
 }
-
-test.dependsOn(eventuatelocalcdcComposeUp)

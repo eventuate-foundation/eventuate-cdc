@@ -48,11 +48,59 @@ workflows:
           gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
           script: ./scripts/build-and-test-postgres-polling.sh
       - eventuate-gradle-build-and-test/build-and-test:
-          name: database-id-jsonschema
+          name: database-id-json-mysql8
           machine_image: ubuntu-2204:2024.01.1
           project_name: eventuate-cdc
           gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
-          script: ./scripts/build-and-test-all-database-id-jsonschema.sh
+          script: ./scripts/build-and-test-database-id-json.sh mysql8
+      - eventuate-gradle-build-and-test/build-and-test:
+          name: database-id-json-postgres
+          machine_image: ubuntu-2204:2024.01.1
+          project_name: eventuate-cdc
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: ./scripts/build-and-test-database-id-json.sh postgres
+      - eventuate-gradle-build-and-test/build-and-test:
+          name: database-id-json-mssql
+          machine_image: ubuntu-2204:2024.01.1
+          project_name: eventuate-cdc
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: ./scripts/build-and-test-database-id-json.sh mssql
+      - eventuate-gradle-build-and-test/build-and-test:
+          name: message-table-column-reordering-mysql-binlog
+          machine_image: ubuntu-2204:2024.01.1
+          project_name: eventuate-cdc
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: ./scripts/build-and-test-message-table-schema.sh mysqlBinlog ColumnReordering
+      - eventuate-gradle-build-and-test/build-and-test:
+          name: message-table-recreation-mysql-binlog
+          machine_image: ubuntu-2204:2024.01.1
+          project_name: eventuate-cdc
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: ./scripts/build-and-test-message-table-schema.sh mysqlBinlog Recreation
+      - eventuate-gradle-build-and-test/build-and-test:
+          name: message-table-column-reordering-mssql-polling
+          machine_image: ubuntu-2204:2024.01.1
+          project_name: eventuate-cdc
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: ./scripts/build-and-test-message-table-schema.sh mssqlPolling ColumnReordering
+      - eventuate-gradle-build-and-test/build-and-test:
+          name: message-table-recreation-mssql-polling
+          machine_image: ubuntu-2204:2024.01.1
+          project_name: eventuate-cdc
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: ./scripts/build-and-test-message-table-schema.sh mssqlPolling Recreation
+      - eventuate-gradle-build-and-test/build-and-test:
+          name: message-table-column-reordering-postgres-wal
+          machine_image: ubuntu-2204:2024.01.1
+          project_name: eventuate-cdc
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: ./scripts/build-and-test-message-table-schema.sh postgresWal ColumnReordering
+      - eventuate-gradle-build-and-test/build-and-test:
+          name: message-table-recreation-postgres-wal
+          machine_image: ubuntu-2204:2024.01.1
+          project_name: eventuate-cdc
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: ./scripts/build-and-test-message-table-schema.sh postgresWal Recreation
       - eventuate-gradle-build-and-test/build-and-test:
           name: eventuate-local-cdc-mysql8-binlog
           machine_image: ubuntu-2204:2024.01.1
@@ -146,7 +194,15 @@ workflows:
             - build-and-test-postgres-wal
             - build-and-test-mssql-polling
             - build-and-test-postgres-polling
-            - database-id-jsonschema
+            - database-id-json-mysql8
+            - database-id-json-postgres
+            - database-id-json-mssql
+            - message-table-column-reordering-mysql-binlog
+            - message-table-recreation-mysql-binlog
+            - message-table-column-reordering-mssql-polling
+            - message-table-recreation-mssql-polling
+            - message-table-column-reordering-postgres-wal
+            - message-table-recreation-postgres-wal
             - eventuate-local-cdc-mysql8-binlog
             - eventuate-local-cdc-postgres-polling
             - eventuate-local-cdc-postgres-wal

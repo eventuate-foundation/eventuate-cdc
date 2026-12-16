@@ -21,14 +21,28 @@ dependencies {
 }
 
 test {
-    if (!project.ext.has("testMessageTableRecreation")) {
-        exclude '**/PollingMessageTableRecreationTest**'
-    }
-
-    if (!project.ext.has("testMessageTableColumnReordering")) {
-        exclude '**/PollingMessageTableColumnReorderdingTest**'
-    }
+    exclude '**/PollingMessageTableRecreationTest**', '**/PollingMessageTableColumnReorderdingTest**'
 
     forkEvery 1
     useJUnitPlatform()
+}
+
+testVariants {
+    optIn 'mssqlPolling', 'postgresPolling',
+          'postgresDbIdJsonPolling', 'postgresDbIdJsonPollingOutboxId', 'mssqlDbIdJson', 'mssqlDbIdJsonOutboxId',
+          'mssqlPollingMessageTableColumnReordering', 'mssqlPollingMessageTableRecreation'
+    configureEach { variant, task ->
+        if (variant.name == 'mssqlPolling')
+            task.include '**/PollingCdcProcessorEventsTest*', '**/PollingDaoIntegrationTest*'
+        else if (variant.name == 'postgresPolling')
+            task.include '**/PollingDaoIntegrationTest*'
+        else if (variant.name.contains('DbIdJson'))
+            task.include '**/PollingBinlogEntryReaderMessageTableTest*'
+        else if (variant.name == 'mssqlPollingMessageTableColumnReordering')
+            task.include '**/PollingMessageTableColumnReorderdingTest*'
+        else if (variant.name == 'mssqlPollingMessageTableRecreation')
+            task.include '**/PollingMessageTableRecreationTest*'
+        else
+            task.exclude '**/PollingMessageTableRecreationTest**', '**/PollingMessageTableColumnReorderdingTest**'
+    }
 }

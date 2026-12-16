@@ -10,6 +10,7 @@ buildscript {
     dependencies {
         classpath "com.avast.gradle:gradle-docker-compose-plugin:$dockerComposePluginVersion"
         classpath "io.eventuate.plugins.gradle:eventuate-plugins-gradle-publish:$eventuatePluginsGradleVersion"
+        classpath "io.eventuate.plugins.gradle:eventuate-plugins-gradle-test-variants:$eventuatePluginsGradleVersion"
         classpath "org.springframework.boot:spring-boot-gradle-plugin:$springBootVersion"
     }
 }
@@ -19,6 +20,7 @@ apply plugin: DockerServicesPlugin
 apply plugin: "io.eventuate.plugins.gradle.publish.EventuatePublish"
 apply plugin: "io.eventuate.plugins.gradle.publish.EventuatePublishDockerImages"
 apply plugin: "io.eventuate.plugins.gradle.publish.PublishMultiArchContainerImages"
+apply plugin: "io.eventuate.plugins.gradle.testvariants.TestVariants"
 
 allprojects {
     group = "io.eventuate.cdc"
@@ -75,28 +77,6 @@ subprojects {
     }
 }
 
-if (!project.ext.has("database")) {
-    project.ext.set("database", System.env.DATABASE == null || System.env.DATABASE == "" ? "mysql" : "$System.env.DATABASE")
-}
-
-if (!project.ext.has("databaseVersion")) {
-    project.ext.set("databaseVersion", System.env.DATABASE_VERSION == null ? "" : "$System.env.DATABASE_VERSION")
-}
-
-if (!project.ext.has("mode")) {
-    project.ext.set("mode", System.env.MODE == null || System.env.MODE == "" ? "binlog" : "$System.env.MODE")
-}
-
-if (mode == "unified") {
-    project.ext.set("databaseDockerFile", "docker-compose-unified.yml")
-    project.ext.set("databaseDockerCdcFile", "docker-compose-cdc-unified.yml")
-} else {
-    project.ext.set("databaseDockerFile", "docker-compose-${database}${databaseVersion}.yml")
-    project.ext.set("databaseDockerCdcFile", "docker-compose-cdc-${database}-${mode}.yml")
-}
-
-print("databaseDockerCdcFile=$databaseDockerCdcFile")
-
 dockerCompose {
     environment.put "EVENTUATE_COMMON_DATABASE_VERSION", eventuateCommonDatabaseImageVersion
     environment.put "EVENTUATE_COMMON_ZOOKEEPER_VERSION", eventuateCommonZookeeperImageVersion
@@ -107,16 +87,6 @@ dockerCompose {
 
     removeOrphans = true
     retainContainersOnStartupFailure = true
-
-    mysql {
-        projectName = null
-        useComposeFiles = ["docker-compose-mysql.yml"]
-    }
-
-    mysql8 {
-        projectName = null
-        useComposeFiles = ["docker-compose-mysql8.yml"]
-    }
 
     mysql8cdcpolling {
         projectName = null
@@ -129,13 +99,6 @@ dockerCompose {
         projectName = null
         useComposeFiles = ["docker-compose-mysql8.yml", "docker-compose-cdc-unified-polling-mysql.yml"]
         startedServices = ["eventuate-cdc-service"]
-    }
-
-    mysqlonly {
-        projectName = null
-        useComposeFiles = ["docker-compose-mysql.yml"]
-        startedServices = ["mysql"]
-        removeOrphans = false
     }
 
     mysql8only {
@@ -158,38 +121,219 @@ dockerCompose {
         startedServices = project.ext.composeStartedServices()
     }
 
-    mssql {
-        projectName = null
-        useComposeFiles = ["docker-compose-mssql.yml"]
-    }
-
-    mssqlonly {
-        projectName = null
-        useComposeFiles = ["docker-compose-mssql.yml"]
-        startedServices = ["mssql"]
-        removeOrphans = false
-    }
-
-    postgres {
-        projectName = null
-        useComposeFiles = ["docker-compose-postgres.yml"]
-    }
-
-    postgresonly {
-        projectName = null
-        useComposeFiles = ["docker-compose-postgres.yml"]
-        startedServices = ["postgres"]
-        removeOrphans = false
-    }
-
-    unified {
-        projectName = null
-        useComposeFiles = ["docker-compose-unified.yml", "docker-compose-cdc-unified.yml"]
-    }
-
     publish {
         projectName = null
-        useComposeFiles = ["docker-compose-mysql.yml", "docker-compose-cdc-mysql-binlog.yml"]
+        useComposeFiles = ["docker-compose-mysql8.yml", "docker-compose-cdc-mysql-binlog.yml"]
+    }
+}
+
+// Declares a tram CDC stack's nested variant for each broker's end-to-end tests. Its stack starts only that broker,
+// and its Spring profiles, which the CDC service and the tests read, add the broker's, except for Kafka, the default
+def brokerServices = [Kafka: 'kafka', ActiveMQ: 'activemq', RabbitMQ: 'rabbitmq', Redis: 'redis']
+def brokerVariants = { stack, String stackProfiles, List<String> brokers ->
+    brokers.each { broker ->
+        def profiles = ([stackProfiles] + (broker == 'Kafka' ? [] : [broker])).findAll().join(',')
+        stack.variant(broker) {
+            if (profiles)
+                environment SPRING_PROFILES_ACTIVE: profiles
+            composeStack {
+                services brokerServices[broker]
+                if (profiles)
+                    environment SPRING_PROFILES_ACTIVE: profiles
+                if (broker == 'Kafka')
+                    environment DOCKER_ENV_FILE: 'docker-compose-env-files/kafka.env'
+            }
+        }
+    }
+}
+def allBrokers = ['Kafka', 'ActiveMQ', 'RabbitMQ', 'Redis']
+
+testVariants {
+    // The unit and integration tests, which every subproject without its own stack runs against MySQL 8
+    variant('mysql8') {
+        composeStack { files 'docker-compose-mysql8.yml' }
+    }
+    variant('postgresWal') {
+        optIn true
+        composeStack { files 'docker-compose-postgres.yml' }
+    }
+    variant('postgresPolling') {
+        optIn true
+        environment SPRING_PROFILES_ACTIVE: 'postgres,EventuatePolling'
+        composeStack { files 'docker-compose-postgres.yml' }
+    }
+    variant('mssqlPolling') {
+        optIn true
+        environment SPRING_PROFILES_ACTIVE: 'mssql,EventuatePolling'
+        composeStack { files 'docker-compose-mssql.yml' }
+    }
+
+    // The message table tests, against databases that generate the IDs and store JSON payloads and headers,
+    // with the application generating the IDs, and then, in the OutboxId variants, the database
+    variant('mysql8DbIdJson') {
+        optIn true
+        composeStack {
+            files 'docker-compose-mysql8.yml'
+            services 'mysql'
+            environment USE_DB_ID: 'true', USE_JSON_PAYLOAD_AND_HEADERS: 'true'
+        }
+        variant('OutboxId') { environment EVENTUATE_OUTBOX_ID: '1' }
+    }
+    variant('postgresDbIdJson') {
+        optIn true
+        composeStack {
+            files 'docker-compose-postgres.yml'
+            services 'postgres'
+            environment USE_DB_ID: 'true', USE_JSON_PAYLOAD_AND_HEADERS: 'true'
+        }
+        variant('Wal') {
+            variant('OutboxId') { environment EVENTUATE_OUTBOX_ID: '1' }
+        }
+        variant('Polling') {
+            environment SPRING_PROFILES_ACTIVE: 'postgres,EventuatePolling'
+            variant('OutboxId') { environment EVENTUATE_OUTBOX_ID: '1' }
+        }
+    }
+    variant('mssqlDbIdJson') {
+        optIn true
+        environment SPRING_PROFILES_ACTIVE: 'mssql,EventuatePolling'
+        composeStack {
+            files 'docker-compose-mssql.yml'
+            services 'mssql'
+            environment USE_DB_ID: 'true', USE_JSON_PAYLOAD_AND_HEADERS: 'true'
+        }
+        variant('OutboxId') { environment EVENTUATE_OUTBOX_ID: '1' }
+    }
+
+    // Changes to the message table's schema, each run against a new database
+    variant('mysqlBinlogMessageTable') {
+        optIn true
+        composeStack { files 'docker-compose-mysql8.yml'; services 'mysql' }
+        variant('ColumnReordering') {}
+        variant('Recreation') {}
+    }
+    variant('mssqlPollingMessageTable') {
+        optIn true
+        environment SPRING_PROFILES_ACTIVE: 'mssql,EventuatePolling'
+        composeStack { files 'docker-compose-mssql.yml'; services 'mssql' }
+        variant('ColumnReordering') {}
+        variant('Recreation') {}
+    }
+    variant('postgresWalMessageTable') {
+        optIn true
+        composeStack { files 'docker-compose-postgres.yml'; services 'postgres' }
+        variant('ColumnReordering') {}
+        variant('Recreation') {}
+    }
+
+    // The Eventuate Local CDC end-to-end tests
+    variant('eventuateLocalMysql8Binlog') {
+        optIn true
+        composeStack {
+            files 'docker-compose-mysql8.yml', 'docker-compose-cdc-mysql-binlog.yml'
+            environment EVENTUATE_CDC_TYPE: 'EventuateLocal'
+        }
+    }
+    variant('eventuateLocalPostgresPolling') {
+        optIn true
+        environment SPRING_PROFILES_ACTIVE: 'postgres,EventuatePolling'
+        composeStack {
+            files 'docker-compose-postgres.yml', 'docker-compose-cdc-postgres-polling.yml'
+            environment EVENTUATE_CDC_TYPE: 'EventuateLocal', SPRING_PROFILES_ACTIVE: 'postgres,EventuatePolling'
+        }
+    }
+    variant('eventuateLocalPostgresWal') {
+        optIn true
+        environment SPRING_PROFILES_ACTIVE: 'postgres,PostgresWal'
+        composeStack {
+            files 'docker-compose-postgres.yml', 'docker-compose-cdc-postgres-wal.yml'
+            environment EVENTUATE_CDC_TYPE: 'EventuateLocal', SPRING_PROFILES_ACTIVE: 'postgres,PostgresWal'
+        }
+    }
+
+    // The tram CDC end-to-end tests, each broker's against a new stack
+    variant('tramMysql8Binlog') {
+        optIn true
+        composeStack {
+            files 'docker-compose-mysql8.yml', 'docker-compose-cdc-mysql-binlog.yml'
+            services 'zookeeper', 'mysql', 'eventuate-cdc-service'
+            noDeps true
+        }
+        brokerVariants(delegate, '', allBrokers)
+    }
+    variant('tramMysql8BinlogMultiArch') {
+        optIn true
+        composeStack {
+            files 'docker-compose-mysql8.yml', 'docker-compose-cdc-mysql-binlog-multi-arch.yml'
+            services 'zookeeper', 'mysql', 'eventuate-cdc-service'
+            noDeps true
+        }
+        brokerVariants(delegate, '', allBrokers)
+    }
+    variant('tramMysql8Polling') {
+        optIn true
+        composeStack {
+            files 'docker-compose-mysql8.yml', 'docker-compose-cdc-mysql-polling.yml'
+            services 'zookeeper', 'mysql', 'eventuate-cdc-service'
+            noDeps true
+        }
+        brokerVariants(delegate, 'EventuatePolling', allBrokers)
+    }
+    variant('tramPostgresPolling') {
+        optIn true
+        composeStack {
+            files 'docker-compose-postgres.yml', 'docker-compose-cdc-postgres-polling.yml'
+            services 'zookeeper', 'postgres', 'eventuate-cdc-service'
+            noDeps true
+        }
+        brokerVariants(delegate, 'postgres,EventuatePolling', allBrokers)
+    }
+    variant('tramPostgresWal') {
+        optIn true
+        composeStack {
+            files 'docker-compose-postgres.yml', 'docker-compose-cdc-postgres-wal.yml'
+            services 'zookeeper', 'postgres', 'eventuate-cdc-service'
+            noDeps true
+        }
+        brokerVariants(delegate, 'postgres,PostgresWal', ['Kafka'])
+    }
+    variant('tramMssqlPolling') {
+        optIn true
+        composeStack {
+            files 'docker-compose-mssql.yml', 'docker-compose-cdc-mssql-polling.yml'
+            services 'zookeeper', 'mssql', 'eventuate-cdc-service'
+            noDeps true
+        }
+        brokerVariants(delegate, 'mssql,EventuatePolling', ['Kafka'])
+    }
+
+    // The unified CDC service reads the three databases at once, and each pass's tests use one of them.
+    // The CDC service reads the Spring profiles too, so each pass's ComposeUp restarts it.
+    // The DbId passes run against a new stack whose databases generate the IDs
+    variant('unified') {
+        optIn true
+        composeStack { files 'docker-compose-unified.yml', 'docker-compose-cdc-unified.yml' }
+        variant('MysqlBinlog') {}
+        variant('PostgresPolling') {
+            environment SPRING_PROFILES_ACTIVE: 'postgres,EventuatePolling'
+            composeStack { environment SPRING_PROFILES_ACTIVE: 'postgres,EventuatePolling' }
+        }
+        variant('PostgresWal') {
+            environment SPRING_PROFILES_ACTIVE: 'postgres,PostgresWal', SPRING_DATASOURCE_URL: 'jdbc:postgresql://localhost:5433/eventuate'
+            composeStack { environment SPRING_PROFILES_ACTIVE: 'postgres,PostgresWal' }
+        }
+        variant('DbId') {
+            composeStack { environment USE_DB_ID: 'true' }
+            variant('MysqlBinlog') { environment EVENTUATE_OUTBOX_ID: '1' }
+            variant('PostgresPolling') {
+                environment SPRING_PROFILES_ACTIVE: 'postgres,EventuatePolling', EVENTUATE_OUTBOX_ID: '2'
+                composeStack { environment SPRING_PROFILES_ACTIVE: 'postgres,EventuatePolling' }
+            }
+            variant('PostgresWal') {
+                environment SPRING_PROFILES_ACTIVE: 'postgres,PostgresWal', SPRING_DATASOURCE_URL: 'jdbc:postgresql://localhost:5433/eventuate', EVENTUATE_OUTBOX_ID: '3'
+                composeStack { environment SPRING_PROFILES_ACTIVE: 'postgres,PostgresWal' }
+            }
+        }
     }
 }
 

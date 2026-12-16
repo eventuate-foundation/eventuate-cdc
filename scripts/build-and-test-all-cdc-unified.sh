@@ -1,59 +1,38 @@
-#!/bin/bash
+#! /bin/bash -e
 
-set -e
+# Runs the end-to-end tests against the unified CDC service, which reads MySQL, Postgres with polling and Postgres with WAL at once.
+# Each pass's ComposeUp restarts the CDC service with the pass's Spring profiles
 
-. ./scripts/set-env.sh
+PASSES="MysqlBinlog PostgresPolling PostgresWal"
 
-./gradlew $GRADLE_OPTIONS $* :eventuate-cdc-service:clean :eventuate-cdc-service:assemble
-
-export MODE=unified
-export TEST_MESSAGE_CLEANER=true
-
-./gradlew $GRADLE_OPTIONS :eventuate-local-java-cdc-connector-e2e-tests:eventuatelocalcdcComposeDown
-./gradlew $GRADLE_OPTIONS :eventuate-tram-cdc-connector-kafka-e2e-tests:tramcdcComposeDown
-
-function runE2ETests() {
-  ./gradlew $GRADLE_OPTIONS :eventuate-local-java-cdc-connector-e2e-tests:cleanTest :eventuate-local-java-cdc-connector-e2e-tests:test
-  ./gradlew $GRADLE_OPTIONS :eventuate-tram-cdc-connector-kafka-e2e-tests:cleanTest :eventuate-tram-cdc-connector-kafka-e2e-tests:test
-  ./gradlew cleanTest :eventuate-cdc-common-e2e-tests:test
+# The MysqlBinlog pass runs against its parent's stack, whose CDC service has no extra Spring profiles
+compose_configuration() {
+  if [ "$2" = MysqlBinlog ] ; then
+    echo "$1"
+  else
+    echo "$1$2"
+  fi
 }
 
-echo "TESTING KAFKA MYSQL BINLOG"
-runE2ETests
+./gradlew testClasses
 
-echo "TESTING KAFKA POSTGRES POLLING"
-export SPRING_PROFILES_ACTIVE=postgres,EventuatePolling
-runE2ETests
+./gradlew unifiedComposeDown
 
-echo "TESTING KAFKA POSTGRES WAL"
-export SPRING_PROFILES_ACTIVE=postgres,PostgresWal
-export SPRING_DATASOURCE_URL=jdbc:postgresql://${DOCKER_HOST_IP}:5433/eventuate
-runE2ETests
-
-unset SPRING_PROFILES_ACTIVE
-unset SPRING_DATASOURCE_URL
+for pass in $PASSES ; do
+  ./gradlew "$(compose_configuration unified "$pass")ComposeUp"
+  ./gradlew "testUnified${pass}"
+done
 
 ./scripts/wait-for-services.sh localhost readers/MYSQLREADER/finished "8099"
 ./scripts/wait-for-services.sh localhost readers/POSTGRESPOLLINGREADER/finished "8099"
 ./scripts/wait-for-services.sh localhost readers/POSTGRESWALREADER/finished "8099"
 
+./gradlew unifiedComposeDown
 
-./gradlew $GRADLE_OPTIONS :eventuate-local-java-cdc-connector-e2e-tests:eventuatelocalcdcComposeDown
-./gradlew $GRADLE_OPTIONS :eventuate-tram-cdc-connector-kafka-e2e-tests:tramcdcComposeDown
+# A new stack, whose databases generate the IDs
+for pass in $PASSES ; do
+  ./gradlew "$(compose_configuration unifiedDbId "$pass")ComposeUp"
+  ./gradlew "testUnifiedDbId${pass}"
+done
 
-export USE_DB_ID=true
-
-export EVENTUATE_OUTBOX_ID=1
-echo "TESTING KAFKA MYSQL BINLOG (DATABASE ID)"
-runE2ETests
-
-export EVENTUATE_OUTBOX_ID=2
-echo "TESTING KAFKA POSTGRES POLLING (DATABASE ID)"
-export SPRING_PROFILES_ACTIVE=postgres,EventuatePolling
-runE2ETests
-
-export EVENTUATE_OUTBOX_ID=3
-echo "TESTING KAFKA POSTGRES WAL (DATABASE ID)"
-export SPRING_PROFILES_ACTIVE=postgres,PostgresWal
-export SPRING_DATASOURCE_URL=jdbc:postgresql://${DOCKER_HOST_IP}:5433/eventuate
-runE2ETests
+./gradlew unifiedDbIdComposeDown

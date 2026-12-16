@@ -1,6 +1,3 @@
-export DATABASE=postgres
-export MODE=wal
+#! /bin/bash -e
 
-export SPRING_PROFILES_ACTIVE=postgres,PostgresWal
-
-./scripts/_build-and-test-all-eventuate-local-cdc.sh
+./scripts/_run-against-stack.sh eventuateLocalPostgresWal testEventuateLocalPostgresWal

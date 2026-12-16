@@ -1,5 +1,4 @@
 apply plugin: 'java-library'
-apply plugin: 'docker-compose'
 
 dependencies {
     testImplementation project (":eventuate-tram-cdc-connector-e2e-tests")
@@ -14,24 +13,10 @@ test {
     useJUnitPlatform()
 }
 
-dockerCompose {
-    environment.put "EVENTUATE_COMMON_DATABASE_VERSION", eventuateCommonDatabaseImageVersion
-    environment.put "EVENTUATE_COMMON_ZOOKEEPER_VERSION", eventuateCommonZookeeperImageVersion
-    environment.put "EVENTUATE_RABBIT_MQ_VERSION", eventuateRabbitMQImageVersion
-    environment.put "EVENTUATE_MESSAGING_KAFKA_IMAGE_VERSION", eventuateMessagingKafkaImageVersion
-
-    removeOrphans = true
-
-    tramcdc {
-        projectName = null
-        upAdditionalArgs = ['--no-deps']
-
-        removeOrphans = true
-        retainContainersOnStartupFailure = true
-
-        useComposeFiles = ["../${databaseDockerFile}", "../${databaseDockerCdcFile}"]
-        startedServices = ["rabbitmq", "zookeeper", database, "eventuate-cdc-service"]
-    }
+testVariants {
+    optOut 'mysql8'
+    optIn 'tramMysql8BinlogRabbitMQ',
+          'tramMysql8BinlogMultiArchRabbitMQ',
+          'tramMysql8PollingRabbitMQ',
+          'tramPostgresPollingRabbitMQ'
 }
-
-test.dependsOn(tramcdcComposeUp)

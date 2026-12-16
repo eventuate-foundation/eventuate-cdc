@@ -1,10 +1,3 @@
-#! /bin/bash
+#! /bin/bash -e
 
-set -e
-
-export DATABASE=postgres
-export MODE=polling
-export SPRING_PROFILES_ACTIVE=postgres,EventuatePolling
-export READER=PostgresPollingReader
-
-./scripts/_build-and-test-all-tram-cdc.sh
+./scripts/_build-and-test-all-tram-cdc.sh PostgresPolling Kafka ActiveMQ RabbitMQ Redis

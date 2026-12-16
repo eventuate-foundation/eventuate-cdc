@@ -1,5 +1,3 @@
-export DATABASE=mysql
-export DATABASE_VERSION=8
-export MODE=binlog
+#! /bin/bash -e
 
-./scripts/_build-and-test-all-eventuate-local-cdc.sh
+./scripts/_run-against-stack.sh eventuateLocalMysql8Binlog testEventuateLocalMysql8Binlog

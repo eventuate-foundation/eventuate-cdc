@@ -19,14 +19,24 @@ dependencies {
 }
 
 test {
-    if (!project.ext.has("testMessageTableRecreation")) {
-        exclude '**/PostgresWalMessageTableRecreationTest**'
-    }
-
-    if (!project.ext.has("testMessageTableColumnReordering")) {
-        exclude '**/PostgresWalMessageTableColumnReorderdingTest**'
-    }
+    exclude '**/PostgresWalMessageTableRecreationTest**', '**/PostgresWalMessageTableColumnReorderdingTest**'
 
     forkEvery 1
     useJUnitPlatform()
+}
+
+testVariants {
+    optOut 'mysql8'
+    optIn 'postgresWal', 'postgresDbIdJsonWal', 'postgresDbIdJsonWalOutboxId',
+          'postgresWalMessageTableColumnReordering', 'postgresWalMessageTableRecreation'
+    configureEach { variant, task ->
+        if (variant.name.startsWith('postgresDbIdJson'))
+            task.include '**/PostgresWalBinlogEntryReaderMessageTableTest*'
+        else if (variant.name == 'postgresWalMessageTableColumnReordering')
+            task.include '**/PostgresWalMessageTableColumnReorderdingTest*'
+        else if (variant.name == 'postgresWalMessageTableRecreation')
+            task.include '**/PostgresWalMessageTableRecreationTest*'
+        else
+            task.exclude '**/PostgresWalMessageTableRecreationTest**', '**/PostgresWalMessageTableColumnReorderdingTest**'
+    }
 }

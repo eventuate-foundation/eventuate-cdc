@@ -1,5 +1,3 @@
-#!/bin/bash -e
+#! /bin/bash -e
 
-export DATABASE=mysql8
-
-./scripts/_build-and-test-mysql.sh build
+./scripts/_run-against-stack.sh mysql8 build -x test testMysql8

@@ -17,16 +17,23 @@ dependencies {
 }
 
 test {
-    exclude '**/PerformanceTest.class'
-
-    if (!project.ext.has("testMessageTableRecreation")) {
-        exclude '**/MySqlBinlogMessageTableRecreationTest**'
-    }
-
-    if (!project.ext.has("testMessageTableColumnReordering")) {
-        exclude '**/MySqlBinlogMessageTableColumnReorderdingTest**'
-    }
+    exclude '**/PerformanceTest.class', '**/MySqlBinlogMessageTableRecreationTest**', '**/MySqlBinlogMessageTableColumnReorderdingTest**'
 
     forkEvery 1
     useJUnitPlatform()
+}
+
+testVariants {
+    optIn 'mysql8DbIdJson', 'mysql8DbIdJsonOutboxId',
+          'mysqlBinlogMessageTableColumnReordering', 'mysqlBinlogMessageTableRecreation'
+    configureEach { variant, task ->
+        if (variant.name.startsWith('mysql8DbIdJson'))
+            task.include '**/MySqlBinlogEntryReaderMessageTableTest*'
+        else if (variant.name == 'mysqlBinlogMessageTableColumnReordering')
+            task.include '**/MySqlBinlogMessageTableColumnReorderdingTest*'
+        else if (variant.name == 'mysqlBinlogMessageTableRecreation')
+            task.include '**/MySqlBinlogMessageTableRecreationTest*'
+        else
+            task.exclude '**/PerformanceTest.class', '**/MySqlBinlogMessageTableRecreationTest**', '**/MySqlBinlogMessageTableColumnReorderdingTest**'
+    }
 }

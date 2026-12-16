@@ -24,9 +24,9 @@ task writeProperties(type: WriteProperties) {
     property 'version', version
 }
 
-test.dependsOn(":eventuate-cdc-service:assemble")
-
 processResources.from(writeProperties)
 tasks.withType(Test).configureEach {
+    // Its tests build the CDC service's image from the jar
+    dependsOn(":eventuate-cdc-service:assemble")
     useJUnitPlatform()
 }

@@ -9,12 +9,18 @@ dependencies {
 }
 
 test {
-    def  testMessageCleaner = System.env['TEST_MESSAGE_CLEANER']
-
-    if (testMessageCleaner != 'true') {
-        exclude '**/MessageCleanerE2ETest**'
-    }
-
     forkEvery 1
     useJUnitPlatform()
+}
+
+// Its only test, MessageCleanerE2ETest, runs against the tram CDC MS SQL polling and unified stacks
+testVariants {
+    optOut 'mysql8'
+    optIn 'tramMssqlPollingKafka',
+          'unifiedMysqlBinlog',
+          'unifiedPostgresPolling',
+          'unifiedPostgresWal',
+          'unifiedDbIdMysqlBinlog',
+          'unifiedDbIdPostgresPolling',
+          'unifiedDbIdPostgresWal'
 }
