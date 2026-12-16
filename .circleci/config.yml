@@ -3,27 +3,6 @@ orbs:
   eventuate-gradle-build-and-test: "eventuate_io/eventuate-gradle-build-and-test@0.2.14"
   native-image:
     jobs:
-      build:
-        parameters:
-          script:
-            description: the script to execute
-            type: string
-          resource_class:
-            description: the resource class, which determines the platform
-            type: string
-        docker:
-          # Has a JDK, to build the CDC service's jar, and is published for amd64 and arm64
-          - image: cimg/openjdk:17.0.13
-        resource_class: <<parameters.resource_class>>
-        steps:
-          - checkout
-          - setup_remote_docker
-          - run:
-              name: docker build
-              command: |
-                . ./scripts/set-multi-arch-image-env-vars.sh
-                echo ${DOCKER_PASSWORD?} | docker login -u ${DOCKER_USER_ID?} --password-stdin
-                <<parameters.script>>
       merge:
         parameters:
           script:
@@ -150,9 +129,14 @@ workflows:
             - build-and-test-postgres-wal
             - build-and-test-mssql-polling
             - build-and-test-postgres-polling
-      - native-image/build:
+      - eventuate-gradle-build-and-test/build-and-test:
           name: build-native-image-cdc-service-intel
+          machine_image: ubuntu-2204:2024.01.1
+          project_name: eventuate-cdc
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
           script: |
+            . ./scripts/set-multi-arch-image-env-vars.sh
+            echo ${DOCKER_PASSWORD?} | docker login -u ${DOCKER_USER_ID?} --password-stdin
             ./gradlew :eventuate-cdc-service:assemble
             ./scripts/build-docker-image-native.sh $EVENTUATE_CDC_SERVICE_MULTI_ARCH_IMAGE eventuate-cdc-service/Dockerfile eventuate-cdc-service
           resource_class: medium
@@ -173,9 +157,14 @@ workflows:
             - tram-cdc-postgres-wal
             - tram-cdc-mssql-polling
             - cdc-unified
-      - native-image/build:
+      - eventuate-gradle-build-and-test/build-and-test:
           name: build-native-image-cdc-service-arm
+          machine_image: ubuntu-2204:2024.01.1
+          project_name: eventuate-cdc
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
           script: |
+            . ./scripts/set-multi-arch-image-env-vars.sh
+            echo ${DOCKER_PASSWORD?} | docker login -u ${DOCKER_USER_ID?} --password-stdin
             ./gradlew :eventuate-cdc-service:assemble
             ./scripts/build-docker-image-native.sh $EVENTUATE_CDC_SERVICE_MULTI_ARCH_IMAGE eventuate-cdc-service/Dockerfile eventuate-cdc-service
           resource_class: arm.medium
